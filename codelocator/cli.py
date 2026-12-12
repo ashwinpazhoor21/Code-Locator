@@ -223,7 +223,8 @@ def cmd_ui(args: argparse.Namespace) -> int:
     try:
         import streamlit  # noqa: F401
     except ImportError:
-        print("error: the web app needs Streamlit: pip install 'codelocator[app]'", file=sys.stderr)
+        print('error: the web app needs Streamlit: run pip install -e ".[app]" from the cloned repository folder',
+              file=sys.stderr)
         return 2
     root = find_root(args.path)
     # Streamlit runs a script file. A two-line launcher in a temp folder imports the

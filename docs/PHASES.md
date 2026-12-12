@@ -54,9 +54,9 @@ Other documents:
 | 7 | CLI, saved index, Streamlit app, Python API | `feature/phase-7-demo` | #8 | Nov 23 | Nov 24 | 6 planned, ~10 actual | 137 |
 | 8 | Final report, README polish, demo video/slides | `feature/phase-8-report`, `feature/report-figures`, `feature/report-draft` | #9, #10, #11 | Nov 23 | #9 and #10 on Nov 25 | 8 | 137 |
 
-Phases 1–7 are complete. Phase 8 has this document, a setup check from a
-clean clone, the report figures and a full draft of the report; the demo
-and the final pass on the report are next.
+Phases 1–7 are complete. Phase 8 has this document, the report figures, the
+final report (Markdown and PDF), the demo walkthrough and a README checked
+command by command from a clean clone; what is left is submitting it.
 Each phase is its own pull request into `main`, merged in order with a
 merge commit. #2 was merged into the Phase 1 branch after #1 had already
 gone into `main`, so its commits reached `main` through #4.
@@ -382,7 +382,7 @@ practical: without it, the 150 snapshots would mean embedding 1.64M chunks.
 | Kind | General text | Trained for code search |
 | Size | 22M | 137M |
 | Token cap used | 256 (its training length) | 1024 |
-| Chunks truncated | about 11% | 0.6% |
+| Chunks truncated | about 19% | 2.3% |
 | Query prefix | none | `Represent this query for searching relevant code: ` |
 | Cold run, 150 issues | about 6 min | about 55 min |
 
@@ -690,7 +690,7 @@ wasn't measured.
 
 ## Phase 8: Report and submission
 
-**PR #9** · branch `feature/phase-8-report` · planned Dec 7–11 · 8 hours · **In progress**
+**PR #9** · branch `feature/phase-8-report` · planned Dec 7–11 · 8 hours · **Ready to submit**
 
 ### Goal
 
@@ -714,6 +714,11 @@ project and reproduce every table.
   - Re-running retrieval from scratch for 41 issues (BM25, hybrid-hints, MiniLM) gives identical gold ranks and top 10s. Tables, examples and figures regenerate unchanged.
   - Fresh environment with every extra: 137 tests pass, hybrid search and the web app work.
 - **Demo walkthrough** (#12): `docs/DEMO.md`, with app screenshots in `docs/images/`.
+- **Final pass** (Dec 9):
+  - README rewritten as a start-to-finish guide: install, a quick start on django, the CLI, the web app, the Python API, reproducing the results and troubleshooting.
+  - Every command in it run from a fresh clone, a new virtual environment and an empty model cache. `pytest`: 146 passed on Python 3.11, 3.12 and 3.13.
+  - `python scripts/verify_data.py` cloned all 12 repositories with no missing gold files. `run_all.py --tables` and `figures.py` reproduced the committed files exactly, and a full BM25 run from scratch matched all 150 saved rows.
+  - Report: setup and reproduction sections added, truncation shares and tool timings re-measured, and `report/REPORT.pdf` built with `report/build_pdf.sh`.
 
 ### Planned work
 
