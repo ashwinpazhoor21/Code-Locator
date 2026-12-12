@@ -15,8 +15,9 @@ its decorators and signature, followed by its docstring, so those are always
 kept and only the tail of long bodies is lost. Before tokenizing, text is cut
 to ``max_tokens * CHARS_PER_TOKEN`` characters, which is far more than fits,
 so the cap only saves tokenizer time on 50K-character data tables. With the
-settings below about 0.6% of chunks are truncated for CodeRankEmbed (1024
-tokens) and about 11% for MiniLM (256 tokens, the length it was trained on).
+settings below about 2.3% of the evaluation chunks are truncated for
+CodeRankEmbed (1024 tokens) and about 19% for MiniLM (256 tokens, the length
+it was trained on); on a django checkout the shares are about 1% and 13%.
 
 ``sentence_transformers`` (and torch) are imported only when a real model is
 first used, so the rest of the package and the tests run without them.
@@ -61,7 +62,7 @@ class ModelConfig:
 # all-MiniLM-L6-v2 was trained on 256-token inputs and has no prefixes.
 MINILM = ModelConfig("sentence-transformers/all-MiniLM-L6-v2", max_tokens=256, batch_size=64)
 
-# CodeRankEmbed accepts 8192 tokens, but 1024 already covers 99.4% of chunks in
+# CodeRankEmbed accepts 8192 tokens, but 1024 already covers 97.7% of chunks in
 # full and keeps a full run under an hour on a laptop GPU. Queries need the
 # prefix from the model card; code gets none.
 CODERANK = ModelConfig(
