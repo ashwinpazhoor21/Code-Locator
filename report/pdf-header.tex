@@ -1,0 +1,21 @@
+% LaTeX preamble for build_pdf.sh: wrapped code blocks, compact tables, sized figures.
+\usepackage{fvextra}
+\DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,breakanywhere,commandchars=\\\{\},fontsize=\footnotesize}
+\RecustomVerbatimEnvironment{verbatim}{Verbatim}{fontsize=\footnotesize}
+\usepackage{booktabs}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\emergencystretch}{3em}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\usepackage{etoolbox}
+\AtBeginEnvironment{longtable}{\footnotesize\setlength{\tabcolsep}{4.5pt}}
+% Keep short tables on one page.
+\usepackage{needspace}
+\BeforeBeginEnvironment{longtable}{\needspace{10\baselineskip}}
+\usepackage{graphicx}
+\setkeys{Gin}{width=0.8\linewidth}
+% Symbols the text font may not have.
+\usepackage{newunicodechar}
+\newunicodechar{≤}{\ensuremath{\leq}}
+\newunicodechar{≥}{\ensuremath{\geq}}
+\newunicodechar{Δ}{\ensuremath{\Delta}}

@@ -23,7 +23,7 @@ words with the code, which was the second half of my hypothesis. Ranking
 functions instead of files changes one part of that picture: there the
 hybrid beats CodeRankEmbed alone (MRR 42.0 vs 36.7, interval +1.0 to +9.8). I also
 built the system into a command-line tool and a small web app that index
-any Python repository incrementally and search it in a few seconds.
+any Python repository incrementally and search it in about ten seconds.
 
 ## 1. Introduction
 
@@ -158,11 +158,13 @@ report ──► tokenizer ──► BM25 over chunks ────────�
 decorators, is one chunk. A class also gets a header chunk with the lines its
 methods don't cover (signature, docstring, class attributes), and a module
 gets one chunk for its imports and other top-level code. Nested functions stay
-inside their parent. A file that doesn't parse becomes one whole-file chunk
-(15 files across all snapshots), and chunks over 50,000 characters are cut at
-a line boundary; that cap only touches generated data tables. Test files and
-vendored code are not indexed: no gold file in SWE-bench Lite is in either.
-Across the 150 snapshots this gives 1.64 million chunks.
+inside their parent. A file that doesn't parse becomes one whole-file chunk,
+and chunks over 50,000 characters are cut at a line boundary; that cap only
+touches generated data tables. Test files and vendored code are not indexed:
+no gold file in SWE-bench Lite is in either. Across the 150 snapshots this
+gives 1.64 million chunks, and no indexed file needs the whole-file fallback
+(the only files that fail to parse are test fixtures and Python 2 code
+vendored in old `requests` snapshots).
 
 **Tokenizer** (`codelocator/tokenizer.py`). Identifiers are split on
 `snake_case` and `camelCase` boundaries and the full identifier is kept too, so
@@ -172,20 +174,24 @@ one-letter tokens are dropped. Repeated terms are kept so BM25 can count them.
 
 **BM25** (`codelocator/bm25.py`). Each chunk is indexed as its file path, its
 dotted symbol name and its code, so a report that mentions `query.py` or
-`QuerySet` matches those directly. I use `bm25s` with k1 = 1.2 and b = 0.75.
+`QuerySet` matches those directly. Scoring is standard BM25 (Robertson and
+Zaragoza, 2009), computed with the `bm25s` library with k1 = 1.2 and b = 0.75.
 
 **Dense retrieval** (`codelocator/dense.py`). Each chunk is embedded as its
-file path on one line followed by its code. Two models:
+file path on one line followed by its code. Two models, both loaded through
+the sentence-transformers library (Reimers and Gurevych, 2019):
 
 | | all-MiniLM-L6-v2 | CodeRankEmbed |
 |---|---|---|
 | Trained for | General sentence similarity | Code search |
 | Parameters | 22M | 137M |
-| Token cap used | 256 (11% of chunks truncated) | 1024 (0.6% truncated) |
+| Token cap used | 256 (19% of chunks truncated) | 1024 (2.3% truncated) |
 | Query prefix | none | `Represent this query for searching relevant code: ` |
 
 Truncation keeps the start of the chunk, where the signature and docstring
-are. Vectors are normalized, so a search is one matrix product.
+are; the percentages are shares of all 1.64 million chunks, counted with each
+model's own tokenizer. Vectors are normalized, so a search is one matrix
+product.
 
 Consecutive commits of a repository share almost all their functions: the
 1.64M chunks contain only 146.8K distinct texts. An on-disk cache
@@ -353,8 +359,10 @@ that don't name the gold file (filled circles, labeled).*
 | Hybrid + hints | 35.5 | 77.6 | 54.3 |
 
 Without them, BM25, the dense models and the plain hybrids lose 4 to 9 points
-of Acc@1, and the order of the main methods stays the same. The two hint-based
-methods lose 13 to 14 points: on the hard reports, hints are mostly noise.
+of Acc@1, and the order of BM25, CodeRankEmbed and the hybrid stays the same.
+The two hybrids that use hints lose 13 to 14 points, which drops
+`hybrid-hints` below BM25 at Acc@1: on the hard reports, hints are mostly
+noise.
 
 ### 6.5 Other breakdowns
 
@@ -501,10 +509,26 @@ which is exactly when they are least needed.
 ## 8. The tool
 
 The same retrievers are packaged as a command-line tool and a web app, so the
-project is usable on any Python repository, not just the benchmark:
+project is usable on any Python repository, not just the benchmark.
+
+**Setup.** It needs Python 3.11 or newer and git, and no account or API key:
 
 ```bash
-cd ~/code/my-python-project
+git clone https://github.com/ashwinpazhoor21/Bug-Localization.git
+cd Bug-Localization
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dense,app]"
+```
+
+The base install covers keyword search; the `dense` extra adds the embedding
+models (through sentence-transformers and PyTorch) and the `app` extra adds
+the web app. The first hybrid or semantic search downloads CodeRankEmbed from
+Hugging Face (about 520 MB), once. The README has the full guide, including a
+worked example on django and a troubleshooting section.
+
+**Use.** From inside any Python repository:
+
+```bash
 codelocator index                       # chunk, index and embed; later runs only redo changed files
 codelocator search "Saving a model with a timezone-aware datetime raises TypeError"
 codelocator show 1                      # code of result 1, with line numbers
@@ -525,20 +549,70 @@ functions and methods instead of files, with the same table and `show`.
 There is also a Python API (`Locator(repo).search(text, k)` and
 `search_functions`).
 
-Measured on an Apple-silicon laptop, on repositories outside the evaluation
-set:
+Measured on an Apple-silicon laptop (M2 Max), on repositories outside the
+evaluation set. The ranges cover repeated runs in November and December 2026,
+and exclude the one-time model download:
 
 | | flask | django |
 |---|---|---|
-| First `index` (hybrid) | about 11 s (468 chunks) | about 90 s (12,080 chunks) |
+| First `index` (hybrid) | 11 to 17 s (468 chunks) | 1.5 to 3 minutes (about 12,000 chunks) |
 | `index --method bm25` | 0.1 s | 1.1 s |
-| Hybrid search | — | about 8 s, mostly loading the model |
+| Hybrid search | about 8 s | 8 to 10 s |
 | BM25 search | 0.35 s | about 2 s |
+
+Almost all of a hybrid search from the command line is loading the model; the
+web app keeps it loaded between searches.
 
 On django, the query above puts `DateTimeField.get_prep_value` first. The
 test suite has 146 tests and runs in CI on every pull request.
 
-## 9. Limitations
+## 9. Reproducing the results
+
+After the setup in Section 8, every number in this report can be checked from
+the `Bug-Localization` folder. The issue texts come from the public SWE-bench
+Lite dataset on Hugging Face and are downloaded on first use.
+
+**From the saved runs (a few seconds).** The per-issue output of every run is
+committed under `results/runs/` and `results/function-runs/`, so the tables
+and figures can be rebuilt without running any retrieval:
+
+```bash
+python scripts/run_all.py --tables    # results/tables.md, examples.md, functions.md
+pip install -e ".[figures]"
+python scripts/figures.py             # Figures 1 to 3, in report/figures/
+```
+
+On a fresh clone both commands reproduce the committed files exactly. The
+bootstrap intervals are stable because the resampling uses a fixed seed.
+
+**From scratch.** Re-running the retrieval needs the 12 repositories, which
+`verify_data.py` clones (about 1.7 GB, about 3 minutes) and checks:
+
+```bash
+python scripts/verify_data.py                          # ends with "0 with missing gold files"
+python -m codelocator.evaluate --method bm25 --fresh   # re-run one method, about 7 minutes
+```
+
+Without `--fresh`, issues that already have a saved result are skipped, so an
+interrupted run resumes where it stopped. To re-run everything, discard the
+saved runs first:
+
+```bash
+rm -r results/runs results/function-runs
+python scripts/run_all.py
+```
+
+The full pipeline (ten methods, the function-level evaluation and the tables)
+takes about 1 hour 45 minutes on the laptop used here, most of it embedding
+with CodeRankEmbed.
+
+The reported runs used Python 3.12, PyTorch 2.15, sentence-transformers 6.3,
+transformers 5.22 and bm25s 0.3.16 on an Apple M2 Max laptop (MPS). BM25
+results are deterministic. Results from the embedding models can move
+slightly on other hardware or library versions, because near-ties between
+files can flip.
+
+## 10. Limitations
 
 - **Sample size.** 150 issues with one gold file each. Most differences between
   the stronger methods are inside their intervals, and the overlap thirds have
@@ -547,8 +621,8 @@ test suite has 146 tests and runs in CI on every pull request.
   overall numbers mostly describe those two projects.
 - **Possible contamination.** The embedding models may have seen these
   repositories, and even these fixes, during training. Removing the reports
-  that name the gold file doesn't change the order of the methods, but it
-  can't rule this out.
+  that name the gold file doesn't change the order of BM25, CodeRankEmbed and
+  the hybrid, but it can't rule this out.
 - **Heuristic tags.** `names_gold_file` uses the same path and module matching
   as the hints, and overlap counts terms over the whole gold file, so long
   files get high overlap more easily.
@@ -557,7 +631,7 @@ test suite has 146 tests and runs in CI on every pull request.
 - **Scope.** Python only, and only the report text: no
   commit history or past bug reports, which earlier work found useful.
 
-## 10. Conclusion and future work
+## 11. Conclusion and future work
 
 On real GitHub issues, fusing BM25 with a code embedding model is a large,
 reliable improvement over BM25 alone, but a good code embedding model gets
@@ -578,6 +652,11 @@ Next steps, roughly in order of expected value:
    reference for what training on this task adds.
 3. **Other languages**, by chunking with tree-sitter instead of Python's `ast`.
 4. **A GitHub bot** that comments the likely files on each new issue.
+
+## Use of AI tools
+
+I used Claude, an AI assistant made by Anthropic, for debugging, planning and
+testing, and for parts of the implementation where I needed assistance.
 
 ## References
 
